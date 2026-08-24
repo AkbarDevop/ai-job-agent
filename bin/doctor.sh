@@ -346,7 +346,10 @@ else
     ok "~/.msmtprc exists"
 
     # chmod 600 — msmtp refuses to use the file otherwise.
-    PERM=$(stat -f "%Lp" "$HOME/.msmtprc" 2>/dev/null || stat -c "%a" "$HOME/.msmtprc" 2>/dev/null)
+    # GNU syntax first: BSD stat rejects -c and falls through, but GNU stat
+    # treats -f as --file-system and *succeeds* printing filesystem info, so
+    # trying BSD first never falls back on a Mac with coreutils on PATH.
+    PERM=$(stat -c "%a" "$HOME/.msmtprc" 2>/dev/null || stat -f "%Lp" "$HOME/.msmtprc" 2>/dev/null)
     if [ "$PERM" = "600" ]; then
       ok "~/.msmtprc chmod 600" "perms=$PERM"
     else
