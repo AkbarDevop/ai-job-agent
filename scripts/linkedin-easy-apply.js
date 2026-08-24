@@ -205,8 +205,7 @@ function pickOption(questionText, options) {
   // --- EEO: Veteran ---
   if (q.includes('veteran') &&
       normalized.some(o => o.norm.includes('veteran') || o.norm === 'no' || o.norm === 'yes')) {
-    const v = config.eeoVeteran || 'No';
-    return exact(v) || contains('I am not', 'Not a', v);
+    return pickVeteran(normalized);
   }
   // --- EEO: Disability ---
   if ((q.includes('disability') || q.includes('cc-305') || q.includes('form cc')) &&
@@ -262,6 +261,38 @@ function pickOption(questionText, options) {
   return null;
 }
 
+// Protected-veteran self-identification. Driven entirely by config.eeoVeteran — never
+// hardcoded. This lands on a federal VEVRAA self-ID form, so answering it from anything
+// other than the candidate's stated status is a false statement, and answering "not a
+// veteran" for someone who is one silently forfeits veterans' preference.
+// Accepts: "Yes" / "Protected Veteran" / "I identify..." → affirmative
+//          "Decline" / "Prefer not to say"               → decline option
+//          "No" / "" (default)                           → not-a-veteran
+function pickVeteran(normalized) {
+  const v = normalize(config.eeoVeteran || '');
+  const pick = (fn) => normalized.find(fn)?.raw || null;
+
+  if (v.includes('decline') || v.includes('not to say') || v.includes('not to answer')) {
+    // Covers "I prefer not to answer", "I decline to self-identify", and Greenhouse's
+    // "I don't wish to answer" (normalize() strips the apostrophe).
+    return pick((o) => o.norm.includes('not to answer') || o.norm.includes('not to identify') ||
+                       o.norm.includes('decline') || o.norm.includes('wish'));
+  }
+
+  const isVeteran = v === 'yes' || v.includes('protected veteran') || v.includes('identify as');
+  if (isVeteran) {
+    // Federal phrasing first, then any affirmative veteran option, then bare "yes".
+    return pick((o) => o.norm.includes('identify as one or more')) ||
+           pick((o) => o.norm.includes('veteran') && !o.norm.includes('not') &&
+                       !o.norm.includes('decline')) ||
+           pick((o) => o.norm === 'yes');
+  }
+
+  return pick((o) => o.norm.includes('not') && o.norm.includes('veteran')) ||
+         pick((o) => o.norm === 'no') ||
+         pick((o) => o.norm.includes('i am not'));
+}
+
 function pickChoice(questionText, options) {
   const q = normalize(questionText);
   const normalized = options
@@ -281,9 +312,7 @@ function pickChoice(questionText, options) {
     return normalized.find((opt) => opt.norm.includes(r))?.raw || null;
   }
   if (q.includes('protected veteran') || q.includes('veteran')) {
-    return normalized.find((opt) => opt.norm.includes('not') && opt.norm.includes('veteran'))?.raw ||
-           normalized.find((opt) => opt.norm === 'no')?.raw ||
-           normalized.find((opt) => opt.norm.includes('i am not'))?.raw || null;
+    return pickVeteran(normalized);
   }
   if (q.includes('disability')) {
     return normalized.find((opt) => (opt.norm.includes('no') || opt.norm.includes("don't")))?.raw || null;
