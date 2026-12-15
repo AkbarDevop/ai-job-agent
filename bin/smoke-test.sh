@@ -167,6 +167,16 @@ run "handles empty CSV without crashing" \
     \" </dev/null 2>&1 | head -1 | grep -q '.'
   "
 
+run "mirror-tracker handles empty tracker CSVs" \
+  bash -c "
+    root='$SANDBOX/empty-root'
+    mkdir -p \"\$root\"
+    echo '{}' > \"\$root/package.json\"
+    : > \"\$root/application-tracker.csv\"
+    printf '  \\n' > \"\$root/outreach-log.csv\"
+    AI_JOB_AGENT_ROOT=\"\$root\" node '$REPO/scripts/mirror-tracker.mjs' | grep -q '\"applications_rows\": 0'
+  "
+
 run "handles quoted commas in fields" \
   bash -c "
     cat > '$SANDBOX/test.csv' <<EOF
