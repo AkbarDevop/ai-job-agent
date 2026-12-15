@@ -93,6 +93,39 @@ function sanitizeHeaderValue(s) {
   return String(s ?? '').replace(/[\r\n]+/g, ' ').trim();
 }
 
+// RFC 2047: header fields must be 7-bit ASCII. Non-ASCII text (em dashes,
+// Uzbek/Cyrillic letters, emoji) is sent as UTF-8 base64 "encoded-words".
+// Each word carries at most 42 bytes (56 base64 chars), which keeps the
+// word under RFC 2047's 75-char limit and a `Subject:` line within 78 chars,
+// and never splits a multi-byte character.
+const NON_ASCII = /[^\x00-\x7f]/;
+
+function encodeWords(text) {
+  if (!NON_ASCII.test(text)) return text;
+  const words = [];
+  let chunk = '';
+  for (const ch of text) {
+    if (Buffer.byteLength(chunk + ch, 'utf8') > 42) {
+      words.push(chunk);
+      chunk = '';
+    }
+    chunk += ch;
+  }
+  if (chunk) words.push(chunk);
+  return words
+    .map((w) => `=?UTF-8?B?${Buffer.from(w, 'utf8').toString('base64')}?=`)
+    .join('\r\n ');
+}
+
+// Encode only the display-name part of `Name <addr@host>`; the address
+// itself is left untouched.
+function encodeAddress(addr) {
+  const m = addr.match(/^(.*?)\s*<([^<>]+)>$/);
+  if (!m || !NON_ASCII.test(m[1])) return addr;
+  const name = m[1].trim().replace(/^"(.*)"$/, '$1');
+  return `${encodeWords(name)} <${m[2]}>`;
+}
+
 function normalizeMsgId(id) {
   if (!id) return null;
   const trimmed = sanitizeHeaderValue(id);
@@ -136,13 +169,13 @@ function buildMessage(payload) {
     : (inReplyTo ? [inReplyTo] : []);
 
   const headers = [
-    `From: ${fromHdr}`,
-    `To: ${to.join(', ')}`,
+    `From: ${encodeAddress(fromHdr)}`,
+    `To: ${to.map(encodeAddress).join(', ')}`,
   ];
-  if (cc.length) headers.push(`Cc: ${cc.join(', ')}`);
-  if (bcc.length) headers.push(`Bcc: ${bcc.join(', ')}`);
+  if (cc.length) headers.push(`Cc: ${cc.map(encodeAddress).join(', ')}`);
+  if (bcc.length) headers.push(`Bcc: ${bcc.map(encodeAddress).join(', ')}`);
   headers.push(
-    `Subject: ${subjectHdr}`,
+    `Subject: ${encodeWords(subjectHdr)}`,
     `Date: ${now}`,
     `Message-ID: ${messageId}`,
     `MIME-Version: 1.0`,
@@ -151,7 +184,7 @@ function buildMessage(payload) {
   );
   if (inReplyTo) headers.push(`In-Reply-To: ${inReplyTo}`);
   if (references.length) headers.push(`References: ${references.join(' ')}`);
-  if (replyToHdr) headers.push(`Reply-To: ${replyToHdr}`);
+  if (replyToHdr) headers.push(`Reply-To: ${encodeAddress(replyToHdr)}`);
 
   // Body is NOT sanitized — newlines are valid in the body. But we do
   // ensure it ends with a single newline so msmtp doesn't choke.
@@ -160,6 +193,7 @@ function buildMessage(payload) {
     : String(payload.body ?? '') + '\n';
   return {
     message: headers.join('\r\n') + '\r\n\r\n' + body,
+    subject: subjectHdr,
     messageId,
     inReplyTo,
     references,
@@ -181,7 +215,7 @@ function resolveMsmtp() {
 
 function main() {
   const { payload, dryRun } = readPayload(process.argv);
-  const { message, messageId, inReplyTo, references, recipients, account } = buildMessage(payload);
+  const { message, subject, messageId, inReplyTo, references, recipients, account } = buildMessage(payload);
 
   if (dryRun) {
     process.stdout.write(
@@ -189,6 +223,8 @@ function main() {
         {
           ok: true,
           dryRun: true,
+          // Readable subject: non-ASCII headers in `preview` are RFC 2047 encoded.
+          subject,
           messageId,
           inReplyTo,
           references,
@@ -229,6 +265,7 @@ function main() {
       {
         ok: true,
         dryRun: false,
+        subject,
         messageId,
         inReplyTo,
         references,

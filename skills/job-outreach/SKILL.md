@@ -131,7 +131,7 @@ Send, edit, or cancel? (send / edit / cancel)
    echo "$PAYLOAD" | node "$AI_JOB_AGENT_ROOT/scripts/send-cold-email.js" --dry-run
    ```
 
-   Show the user the raw RFC822 preview. Confirm one more time: "**Actually send?** (y/n)"
+   Show the user the raw RFC822 preview, plus the readable `subject` field from the JSON (non-ASCII headers such as an em dash are RFC 2047 encoded in the preview, e.g. `=?UTF-8?B?...?=`). Confirm one more time: "**Actually send?** (y/n)"
 
 4. On `y`, send for real:
 

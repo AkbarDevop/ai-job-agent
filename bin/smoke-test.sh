@@ -129,6 +129,13 @@ run "header injection: \\r\\n in subject is sanitized" \
     ! echo "$out" | grep -qE "^Bcc: evil"
   '
 
+run "non-ASCII subject is RFC 2047 encoded" \
+  bash -c '
+    payload="$(node -e "process.stdout.write(JSON.stringify({from:\"t@x.com\",to:\"r@y.com\",subject:\"EE internship \u2014 Salom\",body:\"a\"}))")"
+    out=$(echo "$payload" | node "'"$REPO"'/scripts/send-cold-email.js" --dry-run)
+    echo "$out" | grep -q "Subject: =?UTF-8?B?"
+  '
+
 echo ""
 
 # ---------- 3. job-dashboard.mjs ----------
