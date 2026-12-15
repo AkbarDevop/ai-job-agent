@@ -51,7 +51,9 @@ function readMarker() {
 // --------------------------------------------------------------------------
 
 function parseCSV(text) {
-  if (!text || !text.trim()) return [];
+  // Always return { header, rows }: callers read `.rows.length`, so an empty
+  // or whitespace-only tracker must not come back as a bare array.
+  if (!text || !text.trim()) return { header: [], rows: [] };
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);  // strip UTF-8 BOM
   const rows = [];
   let row = [];
